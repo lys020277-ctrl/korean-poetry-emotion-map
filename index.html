@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한국 시 감정 분석</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#f3f4f0;color:#222;line-height:1.6}
+header{padding:20px 24px;border-bottom:1px solid #ccc}
+header h1{margin:0;font-size:26px}
+header p{margin:4px 0 0;color:#555;font-size:14px}
+.wrap{display:grid;grid-template-columns:230px 1fr;gap:16px;padding:16px 24px}
+.card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:16px;margin-bottom:16px;min-width:0}
+.card h2{margin:0 0 10px;font-size:17px}
+#list button{display:block;width:100%;text-align:left;border:1px solid #ddd;background:#fff;border-radius:8px;padding:8px;margin-bottom:6px;cursor:pointer;font-size:14px}
+#list button.on{background:#e3ecff;border-color:#2a6fdb}
+#list small{color:#777;display:block}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.bar{display:flex;align-items:center;margin:5px 0;font-size:14px}
+.bar .nm{width:90px}
+.bar .tr{flex:1;background:#eee;border-radius:5px;height:14px;overflow:hidden}
+.bar .fi{height:100%}
+.bar .pc{width:42px;text-align:right}
+mark{border-radius:3px;padding:0 1px;color:#222}
+.stanza{margin-bottom:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px}
+td,th{border:1px solid #ddd;padding:4px 8px;text-align:center}
+td.l{text-align:left}
+.col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;width:24px;height:110px}
+.col i{display:block;width:16px}
+.legend span{margin-right:10px;font-size:13px}
+.rec{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.rec button{border:1px solid #ccc;background:#fafafa;border-radius:8px;padding:10px;cursor:pointer;text-align:left}
+textarea,input{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-family:inherit;margin-bottom:6px}
+.go{width:100%;padding:10px;background:#2b4a7a;color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:15px}
+.notice{background:#fff7e0;border:1px solid #f0d890;padding:10px;border-radius:6px;font-size:14px}
+footer{padding:16px 24px;color:#666;font-size:13px}
+@media(max-width:768px){
+ .wrap{grid-template-columns:1fr;padding:12px}
+ .two,.rec{grid-template-columns:1fr}
+ #list{display:flex;overflow-x:auto;gap:6px}
+ #list button{width:auto;min-width:120px;white-space:nowrap;margin:0}
+ header{padding:14px 12px}
+}
+</style>
+</head>
+<body>
+<header>
+ <h1>한국 시 감정 분석</h1>
+ <p>감정 사전으로 시 15편의 감정 비율을 계산해서 보여 주는 웹앱입니다. 시를 고르면 결과가 바뀝니다.</p>
+</header>
+
+<div class="wrap">
+ <aside>
+  <div class="card">
+   <h2>시 목록</h2>
+   <div id="list"></div>
+  </div>
+  <div class="card">
+   <h2>내 시 분석하기</h2>
+   <input id="myTitle" placeholder="제목">
+   <textarea id="myText" rows="6" placeholder="시 본문을 붙여 넣으세요"></textarea>
+   <button class="go" id="myBtn">분석하기</button>
+   <p style="font-size:12px;color:#777;margin:6px 0 0">감정 사전으로만 분석합니다.</p>
+  </div>
+ </aside>
+
+ <main>
+  <div class="two">
+   <div class="card"><h2 id="pTitle"></h2><div id="pMeta" style="color:#777;font-size:13px;margin-bottom:8px"></div><div id="pText"></div><div class="legend" id="legend" style="margin-top:8px"></div></div>
+   <div class="card">
+    <div style="font-size:12px;color:#777">지배 정서</div>
+    <div id="dom" style="font-size:24px;font-weight:bold;margin-bottom:8px"></div>
+    <div id="bars"></div>
+    <div id="info" style="margin-top:10px;font-size:14px"></div>
+   </div>
+  </div>
+
+  <div class="two">
+   <div class="card"><h2>감정 프로필 (레이더)</h2><div id="radar"></div></div>
+   <div class="card"><h2>행별 감정 흐름</h2><div class="scroll"><div id="flow" style="display:flex;align-items:flex-end"></div></div><div class="legend" id="legend2" style="margin-top:8px"></div></div>
+  </div>
+
+  <div class="card"><h2>행별 감정</h2><div class="scroll"><table id="lineTable"></table></div></div>
+
+  <div class="card"><h2>비슷한 감성의 시</h2><div class="rec" id="rec"></div></div>
+
+  <div class="card"><h2>전체 비교 (시 × 감정, %)</h2><div class="scroll"><table id="heat"></table></div></div>
+
+  <div class="card"><h2>감정 범주 정의</h2><div id="defs" style="font-size:14px"></div></div>
+ </main>
+</div>
+
+<footer>
+ 수록 작품은 모두 시인이 1962년 이전에 세상을 떠난 작품입니다. 본문 출처는 각 시의 정보에 적혀 있습니다.
+</footer>
+
+<script src="poems.js"></script>
+<script>
+/* ===== 1. 감정 범주 (6개) ===== */
+const EMOS=[
+ {k:'sad',name:'슬픔',def:'잃거나 이별해서 마음이 아프고 눈물이 나는 감정',color:'#2a6fdb'},
+ {k:'love',name:'사랑',def:'누군가를 아끼고 정성을 다해 마음을 주는 감정',color:'#e0689a'},
+ {k:'long',name:'그리움',def:'멀리 있거나 없는 대상을 보고 싶어 하고 기다리는 감정',color:'#6a4fd0'},
+ {k:'resent',name:'원망',def:'억울하거나 미워서 화가 나고 맞서고 싶은 감정',color:'#d94040'},
+ {k:'hope',name:'희망',def:'앞으로 좋은 일이 올 것이라고 믿고 바라는 감정',color:'#e8a010'},
+ {k:'calm',name:'평온',def:'자연 속에서 마음이 고요하고 편안한 감정',color:'#1fa971'}
+];
+
+/* ===== 2. 감정 사전 (범주마다 10개 이상) ===== */
+const LEX={
+ sad:['슬프','슬픔','눈물','설움','서러','외로','쓸쓸','울음','울고','통곡','이별','한숨'],
+ love:['사랑','님','그대','임','고이','정성','아름다','따뜻','품','입술','꽃','향기'],
+ long:['그리','보고 싶','기다','멀리','먼','어머니','고향','옛','추억','꿈','아련','생각'],
+ resent:['원망','미움','역겨','짓밟','즈려밟','빼앗','분노','저주','원수','억울','서슬','울분'],
+ hope:['희망','새벽','아침','봄','빛','내일','꿈꾸','일어','오리라','푸른','씨','그날'],
+ calm:['평화','고요','조용','바람','하늘','구름','들','강변','산','달','별','잔잔']
+};
+
+/* ===== 3. 시 15편 =====
+ text 칸에는 믿을 수 있는 출처(시집, 전집, 교과서, 위키문헌 등)에서 확인한 원문을 붙여 넣으세요.
+ 행은 줄바꿈 하나, 연은 빈 줄로 나눕니다. source 칸에는 출처를 적으세요. */
+const POEMS=[
+ {id:'p01',title:'진달래꽃',poet:'김소월',year:'1922',poetDeath:1934,source:'',text:``,
+  theme:'이별의 슬픔을 참고 보내는 마음',
+  interp:'화자는 떠나는 임에게 꽃을 뿌려 주겠다고 말한다. 겉으로는 담담하지만 마지막 연의 눈물 이야기에서 슬픔을 참고 있다는 것이 드러난다. 그래서 사랑과 슬픔이 함께 느껴지는 시이다.'},
+ {id:'p02',title:'초혼',poet:'김소월',year:'1925',poetDeath:1934,source:'',text:``,
+  theme:'세상을 떠난 임을 애타게 부르는 마음',
+  interp:'화자는 죽은 사람의 이름을 계속 부른다. 부르다가 죽을 것 같다고 할 만큼 슬픔과 그리움이 매우 크다. 대답이 없는 상황이어서 더 안타깝게 느껴진다.'},
+ {id:'p03',title:'산유화',poet:'김소월',year:'1925',poetDeath:1934,source:'',text:``,
+  theme:'자연 속에서 홀로 존재하는 외로움',
+  interp:'산에 피고 지는 꽃을 보며 쓴 시이다. 꽃이 혼자 피어 있다는 점에서 외로움이 느껴진다. 하지만 자연의 흐름을 말하고 있어서 차분한 느낌도 함께 있다.'},
+ {id:'p04',title:'서시',poet:'윤동주',year:'1941',poetDeath:1945,source:'',text:``,
+  theme:'부끄럽지 않게 살겠다는 다짐',
+  interp:'화자는 하늘 아래에서 부끄럼 없이 살고 싶다고 말한다. 작은 일에도 괴로워하는 모습에서 양심이 느껴진다. 그래도 주어진 길을 걸어가겠다는 의지가 있다.'},
+ {id:'p05',title:'자화상',poet:'윤동주',year:'1939',poetDeath:1945,source:'',text:``,
+  theme:'자기 자신을 돌아보는 마음',
+  interp:'화자는 우물에 비친 자신의 모습을 보며 미워했다가 가엾게 여긴다. 자신에 대한 복잡한 감정이 드러난다. 마지막에는 추억처럼 남은 모습을 떠올리며 그리움도 느낀다.'},
+ {id:'p06',title:'님의 침묵',poet:'한용운',year:'1926',poetDeath:1944,source:'',text:``,
+  theme:'이별 뒤에도 이어지는 사랑과 믿음',
+  interp:'화자는 님이 떠났지만 사랑이 끝나지 않았다고 말한다. 이별의 슬픔을 희망으로 바꾸려는 모습이 보인다. 다시 만날 것이라는 믿음이 중심이다.'},
+ {id:'p07',title:'광야',poet:'이육사',year:'1945',poetDeath:1944,source:'',text:``,
+  theme:'어려운 시대에 가지는 희망',
+  interp:'넓은 광야에서 오랜 시간 뒤에 올 새로운 시작을 말한다. 힘든 현실 속에서도 씨를 뿌리는 모습에서 의지가 느껴진다. 미래에 대한 희망이 가장 크다.'},
+ {id:'p08',title:'향수',poet:'정지용',year:'1927',poetDeath:1950,source:'',text:``,
+  theme:'고향에 대한 그리움',
+  interp:'화자는 고향의 풍경과 가족을 하나씩 떠올린다. 눈앞에 없기 때문에 더 보고 싶은 마음이 커진다. 따뜻하지만 조금 쓸쓸한 분위기다.'},
+ {id:'p09',title:'모란이 피기까지는',poet:'김영랑',year:'1934',poetDeath:1950,source:'',text:``,
+  theme:'기다림과 봄을 잃은 슬픔',
+  interp:'화자는 모란이 피는 날을 기다리며 살고 있다. 모란이 지고 나면 봄을 잃은 것처럼 슬퍼한다. 그래도 다시 올 봄을 기다리는 마음이 남아 있다.'},
+ {id:'p10',title:'유리창 1',poet:'정지용',year:'1930',poetDeath:1950,source:'',text:``,
+  theme:'세상을 떠난 자식에 대한 그리움',
+  interp:'화자는 밤에 유리창에 서서 죽은 아이를 떠올린다. 슬픔을 직접 말하지 않고 차분하게 표현해서 더 아프게 느껴진다. 그리움과 외로움이 중심이다.'},
+ {id:'p11',title:'빼앗긴 들에도 봄은 오는가',poet:'이상화',year:'1926',poetDeath:1943,source:'',text:``,
+  theme:'나라를 잃은 슬픔과 봄을 바라는 마음',
+  interp:'화자는 들판을 걸으며 나라를 빼앗긴 현실을 아파한다. 봄이 와도 기쁘지 않다는 점에서 슬픔과 분노가 느껴진다. 그래도 봄이 다시 오기를 바라는 마음이 있다.'},
+ {id:'p12',title:'그날이 오면',poet:'심훈',year:'1930',poetDeath:1936,source:'',text:``,
+  theme:'독립의 날을 간절히 기다리는 마음',
+  interp:'화자는 그날이 오면 기쁨을 온몸으로 표현하겠다고 말한다. 그만큼 독립을 오래 바라고 있었다는 것을 알 수 있다. 희망과 간절함이 중심이다.'},
+ {id:'p13',title:'남으로 창을 내겠소',poet:'김상용',year:'1934',poetDeath:1951,source:'',text:``,
+  theme:'자연 속에서 소박하게 살고 싶은 마음',
+  interp:'화자는 남쪽으로 창을 내고 밭을 일구며 살겠다고 한다. 욕심 없이 자연과 함께하는 삶을 바라고 있다. 전체적으로 평온하고 느긋한 분위기다.'},
+ {id:'p14',title:'떠나가는 배',poet:'박용철',year:'1930',poetDeath:1938,source:'',text:``,
+  theme:'고향을 떠나는 아픔과 아쉬움',
+  interp:'화자는 정든 곳을 떠나는 배 위에서 뒤를 돌아본다. 떠나는 사람의 아쉬움과 슬픔이 크게 느껴진다. 그리움과 이별의 감정이 중심이다.'},
+ {id:'p15',title:'봄은 고양이로다',poet:'이장희',year:'1924',poetDeath:1929,source:'',text:``,
+  theme:'봄의 느낌을 고양이에 빗대어 표현',
+  interp:'봄의 부드러운 느낌을 고양이의 모습에 비유한 시이다. 감각적인 표현이 많아서 따뜻하고 포근한 느낌이 난다. 슬픔보다는 편안한 기분이 중심이다.'}
+];
+
+/* ===== 4. 분석 함수 ===== */
+const ALL=[];
+for(const e of EMOS)for(const w of LEX[e.k])ALL.push([w,e.k]);
+ALL.sort((a,b)=>b[0].length-a[0].length);   // 긴 시어부터 찾기
+const MAP={};ALL.forEach(a=>MAP[a[0]]=a[1]);
+const RE=new RegExp(ALL.map(a=>a[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
+const idx=k=>EMOS.findIndex(e=>e.k===k);
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function analyze(text){
+ const lines=text.split('\n').map(s=>s.trim()).filter(s=>s);
+ const rows=lines.map((t,i)=>{
+  const counts=EMOS.map(()=>0),hits=[];
+  (t.match(RE)||[]).forEach(w=>{counts[idx(MAP[w])]++;hits.push(w)});
+  return {no:i+1,text:t,counts,hits};
+ });
+ const tot=EMOS.map((_,j)=>rows.reduce((s,r)=>s+r.counts[j],0));
+ const sum=tot.reduce((a,b)=>a+b,0);
+ return {lines:rows,vec:sum?tot.map(x=>x/sum):null};
+}
+function cosine(a,b){
+ let d=0,na=0,nb=0;
+ for(let i=0;i<a.length;i++){d+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i]}
+ return na&&nb?d/Math.sqrt(na*nb):0;
+}
+// poems.js 에 적은 본문과 출처를 각 시에 연결
+POEMS.forEach(p=>{
+ p.text=(typeof TEXTS!=='undefined'&&TEXTS[p.id])||'';
+ p.source=(typeof SRC!=='undefined'&&SRC[p.id])||'';
+});
+POEMS.forEach(p=>p.res=analyze(p.text));
+
+/* ===== 5. 화면 ===== */
+let cur=POEMS[0];
+
+function drawList(){
+ const box=document.getElementById('list');
+ box.innerHTML='';
+ POEMS.forEach(p=>{
+  const b=document.createElement('button');
+  const col=p.res.vec?EMOS[p.res.vec.indexOf(Math.max(...p.res.vec))].color:'#bbb';
+  b.className=p===cur?'on':'';
+  b.innerHTML='<span class="dot" style="background:'+col+'"></span>'+esc(p.title)+'<small>'+esc(p.poet)+' · '+p.year+'</small>';
+  b.onclick=()=>{cur=p;show()};
+  box.appendChild(b);
+ });
+}
+
+function legendHTML(){
+ return EMOS.map(e=>'<span><span class="dot" style="background:'+e.color+'"></span>'+e.name+'</span>').join('');
+}
+
+function show(){
+ const p=cur,r=p.res;
+ drawList();
+ document.getElementById('pTitle').textContent=p.title;
+ document.getElementById('pMeta').textContent=p.poet+' · '+p.year+(p.source?' · 출처: '+p.source:'');
+ document.getElementById('legend').innerHTML=legendHTML();
+ document.getElementById('legend2').innerHTML=legendHTML();
+
+ // 본문 (감지된 시어에 색 표시)
+ const txt=document.getElementById('pText');
+ if(!p.text.trim()){
+  txt.innerHTML='<div class="notice">본문이 비어 있습니다. index.html의 POEMS에서 이 시의 text에 원문을 넣어 주세요.</div>';
+ }else{
+  const stanzas=p.text.trim().split(/\n\s*\n/);
+  txt.innerHTML=stanzas.map(st=>'<div class="stanza">'+st.split('\n').map(l=>{
+   return esc(l.trim()).replace(RE,w=>{
+    const e=EMOS[idx(MAP[w])];
+    return '<mark style="background:'+e.color+'33;border-bottom:2px solid '+e.color+'" title="'+e.name+'">'+w+'</mark>';
+   });
+  }).join('<br>')+'</div>').join('');
+ }
+
+ const dom=document.getElementById('dom'),bars=document.getElementById('bars'),info=document.getElementById('info');
+ if(!r.vec){
+  dom.textContent='-';
+  bars.innerHTML='<div class="notice">감지된 시어가 없어서 감정 비율을 계산할 수 없습니다.</div>';
+ }else{
+  const order=r.vec.map((v,i)=>i).sort((a,b)=>r.vec[b]-r.vec[a]);
+  const top=order[0];
+  dom.innerHTML='<span style="color:'+EMOS[top].color+'">'+EMOS[top].name+'</span> '+Math.round(r.vec[top]*100)+'%';
+  bars.innerHTML=order.filter(i=>r.vec[i]>0).map(i=>{
+   const pc=Math.round(r.vec[i]*100);
+   return '<div class="bar"><div class="nm">'+EMOS[i].name+'</div><div class="tr"><div class="fi" style="width:'+pc+'%;background:'+EMOS[i].color+'"></div></div><div class="pc">'+pc+'%</div></div>';
+  }).join('');
+ }
+ info.innerHTML=(p.theme?'<b>주제</b> '+esc(p.theme)+'<br><br>':'')+(p.interp?'<b>해석</b> '+esc(p.interp):'');
+
+ drawRadar(r.vec);
+ drawFlow(r.lines);
+ drawLines(r.lines);
+ drawRec(r.vec,p);
+}
+
+function drawRadar(vec){
+ const box=document.getElementById('radar');
+ if(!vec){box.innerHTML='<div class="notice">표시할 데이터가 없습니다.</div>';return}
+ const n=EMOS.length,cx=150,cy=130,R=90;
+ const pt=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n;return [cx+R*v*Math.cos(a),cy+R*v*Math.sin(a)]};
+ let s='<svg viewBox="0 0 300 260" style="width:100%;max-width:340px">';
+ [0.25,0.5,0.75,1].forEach(g=>{
+  s+='<polygon points="'+EMOS.map((_,i)=>pt(i,g).join(',')).join(' ')+'" fill="none" stroke="#ddd"/>';
+  s+='<text x="'+(cx+3)+'" y="'+(cy-R*g)+'" font-size="8" fill="#999">'+(g*100)+'%</text>';
+ });
+ EMOS.forEach((e,i)=>{
+  const [x,y]=pt(i,1),[lx,ly]=pt(i,1.18);
+  s+='<line x1="'+cx+'" y1="'+cy+'" x2="'+x+'" y2="'+y+'" stroke="#ddd"/>';
+  s+='<text x="'+lx+'" y="'+ly+'" font-size="11" text-anchor="middle" fill="'+e.color+'">'+e.name+'</text>';
+ });
+ s+='<polygon points="'+vec.map((v,i)=>pt(i,v).join(',')).join(' ')+'" fill="#2b4a7a55" stroke="#2b4a7a" stroke-width="2"/>';
+ s+='</svg>';
+ box.innerHTML=s;
+}
+
+function drawFlow(lines){
+ const box=document.getElementById('flow');
+ if(!lines.length||lines.every(l=>l.hits.length===0)){
+  box.innerHTML='<div class="notice">감지된 시어가 없습니다.</div>';return;
+ }
+ box.innerHTML=lines.map(l=>{
+  const segs=l.counts.map((c,i)=>c?'<i title="'+EMOS[i].name+' '+c+'" style="height:'+(c*18)+'px;background:'+EMOS[i].color+'"></i>':'').join('');
+  return '<div style="text-align:center" title="'+esc(l.text)+'"><div class="col">'+segs+'</div><div style="font-size:11px;color:#777">'+l.no+'</div></div>';
+ }).join('');
+}
+
+function drawLines(lines){
+ const t=document.getElementById('lineTable');
+ if(!lines.length){t.innerHTML='<tr><td>본문이 없습니다.</td></tr>';return}
+ t.innerHTML='<tr><th>행</th><th>내용</th><th>감지된 시어</th><th>감정</th></tr>'+lines.map(l=>{
+  const names=[...new Set(l.hits.map(w=>EMOS[idx(MAP[w])].name))].join(', ')||'-';
+  return '<tr><td>'+l.no+'</td><td class="l">'+esc(l.text)+'</td><td>'+(l.hits.join(', ')||'-')+'</td><td>'+names+'</td></tr>';
+ }).join('');
+}
+
+function drawRec(vec,self){
+ const box=document.getElementById('rec');
+ if(!vec){box.innerHTML='<div class="notice">감지된 시어가 없어서 추천할 수 없습니다.</div>';return}
+ const list=POEMS.filter(p=>p!==self&&p.res.vec).map(p=>({p,s:cosine(vec,p.res.vec)})).sort((a,b)=>b.s-a.s).slice(0,3);
+ if(!list.length){box.innerHTML='<div class="notice">비교할 시가 없습니다.</div>';return}
+ box.innerHTML='';
+ list.forEach((x,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<small>추천 '+(i+1)+'</small><br><b>'+esc(x.p.title)+'</b><br><small>'+esc(x.p.poet)+'</small><br>유사도 '+Math.round(x.s*100)+'%';
+  b.onclick=()=>{cur=x.p;show();window.scrollTo(0,0)};
+  box.appendChild(b);
+ });
+}
+
+function drawHeat(){
+ const t=document.getElementById('heat');
+ let h='<tr><th>시</th>'+EMOS.map(e=>'<th style="color:'+e.color+'">'+e.name+'</th>').join('')+'</tr>';
+ POEMS.forEach((p,i)=>{
+  h+='<tr><td class="l"><a href="#" data-i="'+i+'" style="color:#222">'+esc(p.title)+'</a></td>';
+  EMOS.forEach((e,j)=>{
+   if(!p.res.vec){h+='<td>-</td>';return}
+   const v=Math.round(p.res.vec[j]*100);
+   h+='<td style="background:rgba(43,74,122,'+(p.res.vec[j]*0.9).toFixed(2)+');color:'+(p.res.vec[j]>0.4?'#fff':'#222')+'">'+v+'</td>';
+  });
+  h+='</tr>';
+ });
+ t.innerHTML=h;
+ t.querySelectorAll('a').forEach(a=>a.onclick=ev=>{ev.preventDefault();cur=POEMS[a.dataset.i];show();window.scrollTo(0,0)});
+}
+
+function drawDefs(){
+ document.getElementById('defs').innerHTML=EMOS.map(e=>'<div><span class="dot" style="background:'+e.color+'"></span><b>'+e.name+'</b> : '+e.def+'</div>').join('');
+}
+
+/* 내 시 분석하기 */
+document.getElementById('myBtn').onclick=()=>{
+ const title=document.getElementById('myTitle').value.trim()||'내가 쓴 시';
+ const text=document.getElementById('myText').value.trim();
+ if(!text){alert('시 본문을 입력해 주세요.');return}
+ const my={title,poet:'직접 입력',year:'',poetDeath:0,source:'',text,theme:'',interp:'감정 사전으로만 분석한 결과입니다. 사전은 단어만 보기 때문에 반어나 역설은 읽지 못합니다.',res:analyze(text)};
+ cur=my;show();window.scrollTo(0,0);
+};
+
+drawHeat();drawDefs();show();
+</script>
+</body>
+</html>
